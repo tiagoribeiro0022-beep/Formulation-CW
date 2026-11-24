@@ -306,7 +306,7 @@ initial_seed_mass = 1  # Total initial seed mass (g)
 
 # Particle properties
 crystal_density = 1.11e-12  # Crystal density (g/µm³)
-volume_shape_factor = 4  # Dimensionless crystal volume shape factor
+volume_shape_factor = (numpy.pi/4) # Dimensionless crystal volume shape factor
 
 # Numerical parameters
 maximum_crystal_length = 500  # Maximum crystal length (µm)
@@ -570,5 +570,37 @@ matplotlib.pyplot.title("Crystal Number Conservation")  # Adds a descriptive tit
 matplotlib.pyplot.legend()  # Displays the legend.
 
 matplotlib.pyplot.grid(True)  # Adds gridlines.
+
+matplotlib.pyplot.ticklabel_format(axis="y", style="plain", useOffset=False)  # Displays the actual crystal number without scientific notation or an offset.
+
+matplotlib.pyplot.ylim(initial_crystal_number * 0.99, initial_crystal_number * 1.01)  # Sets the vertical axis limits to within 1% of the initial crystal number.
+
+# CRYSTAL SIZE DISTRIBUTION EVOLUTION
+
+selected_simulation_times = [0, 5, 10, 30, 60, 300, 86400]  # Defines the simulation times at which the crystal size distribution will be plotted, in seconds.
+
+matplotlib.pyplot.figure(figsize=(10, 6))  # Creates a new figure with a width of 10 inches and a height of 6 inches.
+
+for selected_time in selected_simulation_times:  # Loops through each of the selected simulation times.
+
+    time_index = numpy.argmin(numpy.abs(time - selected_time))  # Finds the index of the stored simulation time closest to the selected time.
+
+    selected_number_density = number_density_results[:, time_index]  # Extracts the number density of all 500 crystal size bins at the selected time.
+
+    actual_selected_time = time[time_index]  # Extracts the actual simulation time corresponding to the selected index.
+
+    matplotlib.pyplot.plot(crystal_length, selected_number_density, label=f"{actual_selected_time:.1f} s")  # Plots the crystal size distribution and labels it with the actual simulation time.
+
+matplotlib.pyplot.xlabel("Crystal length (µm)")  # Labels the horizontal axis with crystal length in micrometres.
+
+matplotlib.pyplot.ylabel("Number density (crystals/µm)")  # Labels the vertical axis with crystal number density.
+
+matplotlib.pyplot.title("Crystal Size Distribution Evolution")  # Adds a descriptive title to the graph.
+
+matplotlib.pyplot.xlim(50, 220)  # Restricts the horizontal axis to the region containing the main crystal population.
+
+matplotlib.pyplot.legend()  # Displays a legend identifying each simulation time.
+
+matplotlib.pyplot.grid(True)  # Adds gridlines to improve readability.
 
 matplotlib.pyplot.show()  # Displays all generated figures.

@@ -294,4 +294,281 @@ growth_rate_axis.legend(loc="upper left")  # Displays the growth rate and refere
 
 nucleation_rate_axis.legend(loc="upper right")  # Displays the nucleation rate legend.
 
+
+# PART 2: POPULATION BALANCE EQUATION
+
+from scipy.integrate import solve_ivp  # Imports the ODE solver
+
+# Seed parameters
+mean_seed_length = 100  # Average seed crystal length (µm)
+seed_standard_deviation = 10  # Standard deviation of seed length (µm)
+initial_seed_mass = 1  # Total initial seed mass (g)
+
+# Particle properties
+crystal_density = 1.11e-12  # Crystal density (g/µm³)
+volume_shape_factor = 4  # Dimensionless crystal volume shape factor
+
+# Numerical parameters
+maximum_crystal_length = 500  # Maximum crystal length (µm)
+bin_length = 1  # Width of each crystal size bin (µm)
+maximum_simulation_time = 86400  # Total simulation time (s)
+
+# Mass basis
+solvent_mass = 1  # Assumed solvent mass (kg)
+
+number_of_bins = int(maximum_crystal_length / bin_length)  # Calculates the total number of size bins
+
+crystal_length = numpy.arange(bin_length / 2, maximum_crystal_length, bin_length)  # Calculates the centre of each size bin
+
+seed_distribution = (1 / (seed_standard_deviation * numpy.sqrt(2 * numpy.pi))) * numpy.exp(-0.5 * ((crystal_length - mean_seed_length) / seed_standard_deviation)**2)  # Calculates the normal probability density of the seed crystals
+
+seed_distribution = seed_distribution / numpy.sum(seed_distribution * bin_length)  # Normalises the discrete probability distribution
+
+individual_crystal_mass = crystal_density * volume_shape_factor * crystal_length**3  # Calculates the mass of an individual crystal in each bin (g)
+
+average_seed_crystal_mass = numpy.sum(individual_crystal_mass * seed_distribution * bin_length)  # Calculates the average mass of one seed crystal (g)
+
+total_seed_crystals = initial_seed_mass / average_seed_crystal_mass  # Calculates the total number of seed crystals introduced
+
+initial_number_density = total_seed_crystals * seed_distribution  # Converts the probability density into the actual crystal number density
+
+calculated_seed_mass = numpy.sum(individual_crystal_mass * initial_number_density * bin_length)  # Checks the total mass of the initial crystal population
+
+print("Total number of seed crystals:", total_seed_crystals)  # Displays the total initial number of crystals
+
+print("Calculated seed mass:", calculated_seed_mass, "g")  # Confirms that the initial seed mass is 1 g
+
+matplotlib.pyplot.figure(figsize=(8, 5))  # Creates a new figure
+
+matplotlib.pyplot.plot(crystal_length, initial_number_density)  # Plots the initial crystal number density against crystal length
+
+matplotlib.pyplot.xlabel("Crystal length (µm)")  # Labels the horizontal axis
+
+matplotlib.pyplot.ylabel("Number density (crystals/µm)")  # Labels the vertical axis
+
+matplotlib.pyplot.title("Initial Seed Crystal Size Distribution")  # Adds a title to the graph
+
+matplotlib.pyplot.grid(True)  # Adds gridlines to the graph
+
+# DEFINE THE POPULATION BALANCE FUNCTION
+
+def population_balance(time, state_variables):  # Defines the coupled population and liquid mass balances.
+
+    number_density = state_variables[:-1]  # Extracts the crystal number densities from the first 500 state variables.
+
+    concentration = state_variables[-1]  # Extracts the dissolved concentration from the final state variable.
+
+    supersaturation = concentration / equilibrium_concentration  # Calculates the instantaneous supersaturation ratio.
+
+    if supersaturation > 1:  # Checks whether the solution is supersaturated.
+
+        growth_rate = growth_rate_model(supersaturation, growth_rate_constant, growth_rate_exponent)  # Calculates the instantaneous crystal growth rate.
+
+        nucleation_rate = nucleation_rate_model(supersaturation, nucleation_rate_constant, nucleation_barrier_parameter)  # Calculates the instantaneous primary nucleation rate.
+
+    else:  # Defines the behaviour when the solution reaches or falls below saturation.
+
+        growth_rate = 0  # Prevents further crystal growth.
+
+        nucleation_rate = 0  # Prevents further primary nucleation.
+
+# POPULATION BALANCE  
+
+    number_density_derivative = numpy.zeros(number_of_bins)  # Creates an array containing 500 zeros for the population balance derivatives.
+
+    number_density_derivative[0] = (nucleation_rate * solvent_mass - growth_rate * number_density[0]) / bin_length  # Calculates the population balance for the first size bin, including primary nucleation.
+
+    number_density_derivative[1:] = growth_rate * (number_density[:-1] - number_density[1:]) / bin_length  # Calculates the population balances for the remaining 499 size bins.
+
+    # LIQUID MASS BALANCE
+    
+    crystal_mass_derivative = numpy.sum(individual_crystal_mass * number_density_derivative * bin_length)  # Calculates the rate of change of crystalline mass in g/s.
+
+    concentration_derivative = -crystal_mass_derivative / solvent_mass  # Calculates the rate of depletion of dissolved Optimus in g/(kg s).
+
+    return numpy.append(number_density_derivative, concentration_derivative)  # Returns all 501 derivatives to the ODE solver.
+
+
+# TEST THE POPULATION BALANCE FUNCTION
+
+initial_state_variables = numpy.append(initial_number_density, initial_concentration)  # Combines the initial population distribution and dissolved concentration.
+
+initial_derivatives = population_balance(0, initial_state_variables)  # Evaluates the population and liquid mass balances at time zero.
+
+print("Number of differential equations:", len(initial_derivatives))  # Displays the total number of differential equations.
+
+print("Initial concentration derivative:", initial_derivatives[-1], "g/(kg s)")  # Displays the initial rate of concentration depletion.
+
+print("Initial crystal mass derivative:", -initial_derivatives[-1] * solvent_mass, "g/s")  # Displays the initial rate of crystalline mass production.
+
+print("Initial crystal number derivative:", numpy.sum(initial_derivatives[:-1]) * bin_length, "crystals/s")  # Displays the initial rate of change of the total crystal population.
+
+maximum_simulation_time = 86400  # Total simulation time (s).
+
+# DEFINE SIMULATION TIME
+
+initial_simulation_time = numpy.linspace(0, 300, 1000)  # Generates 1000 output points during the first five minutes.
+
+remaining_simulation_time = numpy.linspace(300, maximum_simulation_time, 1000)  # Generates 1000 output points for the remaining simulation period.
+
+simulation_time = numpy.unique(numpy.concatenate((initial_simulation_time, remaining_simulation_time)))  # Combines both time arrays and removes duplicate time values.
+
+# SOLVE THE POPULATION BALANCE EQUATIONS
+
+population_balance_solution = solve_ivp(
+    population_balance,  # Specifies the function containing the 501 differential equations.
+    (0, maximum_simulation_time),  # Defines the start and end times.
+    initial_state_variables,  # Specifies the 501 initial conditions.
+    t_eval=simulation_time,  # Specifies the times at which results are returned.
+    method="BDF",  # Selects an implicit numerical integration method.
+    rtol=1e-6,  # Specifies the relative numerical tolerance.
+    atol=1e-8  # Specifies the absolute numerical tolerance.
+)
+
+# CHECK NUMERICAL INTEGRATION
+
+print("Solver successful:", population_balance_solution.success)  # Checks whether the numerical integration was successful.
+
+print("Solver message:", population_balance_solution.message)  # Displays information about the solver performance.
+
+if not population_balance_solution.success:  # Checks whether the solver failed.
+
+    raise RuntimeError(population_balance_solution.message)  # Stops the program if numerical integration was unsuccessful.
+
+# EXTRACT SIMULATION RESULTS
+
+time = population_balance_solution.t  # Extracts the simulation time values.
+
+number_density_results = population_balance_solution.y[:-1, :]  # Extracts the crystal number densities for all size bins at every time.
+
+concentration_results = population_balance_solution.y[-1, :]  # Extracts the dissolved concentration at every time.
+
+print("Time array dimensions:", time.shape)  # Displays the dimensions of the time array.
+
+print("Number density array dimensions:", number_density_results.shape)  # Displays the dimensions of the crystal population array.
+
+print("Concentration array dimensions:", concentration_results.shape)  # Displays the dimensions of the concentration array.
+
+print("Final dissolved concentration:", concentration_results[-1], "g/kg")  # Displays the dissolved concentration after 24 hours.
+
+# PLOT LIQUID CONCENTRATION EVOLUTION
+
+matplotlib.pyplot.figure(figsize=(8, 5))  # Creates a new figure.
+
+matplotlib.pyplot.plot(time / 3600, concentration_results, label="Liquid concentration")  # Plots dissolved concentration against time in hours.
+
+matplotlib.pyplot.axhline(y=equilibrium_concentration, color="red", linestyle="--", label="Equilibrium concentration")  # Adds the equilibrium solubility reference line.
+
+matplotlib.pyplot.xlabel("Time (h)")  # Labels the horizontal axis.
+
+matplotlib.pyplot.ylabel("Dissolved concentration (g/kg)")  # Labels the vertical axis.
+
+matplotlib.pyplot.title("Liquid Concentration Evolution")  # Adds a descriptive title.
+
+matplotlib.pyplot.legend()  # Displays the legend.
+
+matplotlib.pyplot.grid(True)  # Adds gridlines.
+
+# PLOT INITIAL LIQUID CONCENTRATION EVOLUTION
+
+matplotlib.pyplot.figure(figsize=(8, 5))  # Creates a new figure.
+
+matplotlib.pyplot.plot(time, concentration_results, label="Liquid concentration")  # Plots concentration against time in seconds.
+
+matplotlib.pyplot.axhline(y=equilibrium_concentration, color="red", linestyle="--", label="Equilibrium concentration")  # Displays the equilibrium concentration.
+
+matplotlib.pyplot.xlim(0, 300)  # Restricts the horizontal axis to the first five minutes.
+
+matplotlib.pyplot.xlabel("Time (s)")  # Labels the horizontal axis.
+
+matplotlib.pyplot.ylabel("Dissolved concentration (g/kg)")  # Labels the vertical axis.
+
+matplotlib.pyplot.title("Initial Liquid Concentration Evolution")  # Adds a descriptive title.
+
+matplotlib.pyplot.legend()  # Displays the legend.
+
+matplotlib.pyplot.grid(True)  # Adds gridlines.
+
+# MASS CONSERVATION CHECK
+
+liquid_solute_mass = concentration_results * solvent_mass  # Calculates the dissolved solute mass at every simulation time in grams.
+
+crystal_mass = crystal_density * volume_shape_factor * numpy.sum(crystal_length[:, numpy.newaxis] ** 3 * number_density_results, axis=0) * bin_length  # Calculates the total crystal mass at every simulation time by summing the mass contributions of all 500 size bins.
+
+total_solute_mass = liquid_solute_mass + crystal_mass  # Adds the dissolved and crystalline solute masses at every simulation time.
+
+initial_total_solute_mass = total_solute_mass[0]  # Extracts the total solute mass at the beginning of the simulation.
+
+mass_conservation_error = total_solute_mass - initial_total_solute_mass  # Calculates the deviation from the initial total solute mass throughout the simulation.
+
+percentage_mass_conservation_error = 100 * mass_conservation_error / initial_total_solute_mass  # Expresses the mass conservation error as a percentage of the initial total solute mass.
+
+maximum_mass_conservation_error = numpy.max(numpy.abs(percentage_mass_conservation_error))  # Finds the largest absolute percentage mass conservation error throughout the batch.
+
+print("Initial total solute mass =", initial_total_solute_mass, "g")  # Displays the initial total solute mass.
+
+print("Final total solute mass =", total_solute_mass[-1], "g")  # Displays the final total solute mass.
+
+print("Final crystal mass =", crystal_mass[-1], "g")  # Displays the final crystalline solute mass.
+
+print("Maximum mass conservation error =", maximum_mass_conservation_error, "%")  # Displays the largest percentage mass conservation error.
+
+# PLOT MASS CONSERVATION
+
+matplotlib.pyplot.figure()  # Creates a new figure for the mass conservation analysis.
+
+matplotlib.pyplot.plot(time / 3600, liquid_solute_mass, label="Dissolved solute mass")  # Plots the dissolved solute mass against time in hours.
+
+matplotlib.pyplot.plot(time / 3600, crystal_mass, label="Crystal mass")  # Plots the crystalline solute mass against time in hours.
+
+matplotlib.pyplot.plot(time / 3600, total_solute_mass, label="Total solute mass", linestyle="--")  # Plots the combined solute mass to verify conservation.
+
+matplotlib.pyplot.xlabel("Time (h)")  # Labels the horizontal axis in hours.
+
+matplotlib.pyplot.ylabel("Mass (g)")  # Labels the vertical axis in grams.
+
+matplotlib.pyplot.title("Total Solute Mass Conservation")  # Adds a descriptive title.
+
+matplotlib.pyplot.legend()  # Identifies the three mass curves.
+
+matplotlib.pyplot.grid(True)  # Adds gridlines.
+
+# CRYSTAL NUMBER CONSERVATION CHECK
+
+total_crystal_number = numpy.sum(number_density_results, axis=0) * bin_length  # Integrates the number density across all 500 crystal size bins at every simulation time on the 1 kg basis.
+
+initial_crystal_number = total_crystal_number[0]  # Extracts the initial number of seed crystals.
+
+final_crystal_number = total_crystal_number[-1]  # Extracts the total number of crystals at the end of the batch.
+
+crystal_number_error = total_crystal_number - initial_crystal_number  # Calculates the change in crystal number throughout the simulation.
+
+percentage_crystal_number_error = 100 * crystal_number_error / initial_crystal_number  # Expresses the change in crystal number as a percentage of the initial number.
+
+maximum_crystal_number_error = numpy.max(numpy.abs(percentage_crystal_number_error))  # Finds the largest absolute percentage change in crystal number.
+
+print("Initial crystal number =", initial_crystal_number)  # Displays the initial number of seed crystals.
+
+print("Final crystal number =", final_crystal_number)  # Displays the final number of crystals.
+
+print("Maximum crystal number change =", maximum_crystal_number_error, "%")  # Displays the largest percentage change in crystal number.
+
+# PLOT CRYSTAL NUMBER CONSERVATION
+
+matplotlib.pyplot.figure()  # Creates a new figure for the crystal number analysis.
+
+matplotlib.pyplot.plot(time / 3600, total_crystal_number, label="Total crystal number")  # Plots the total number of crystals against time in hours.
+
+matplotlib.pyplot.axhline(y=initial_crystal_number, color="red", linestyle="--", label="Initial crystal number")  # Adds a reference line representing the initial number of seed crystals.
+
+matplotlib.pyplot.xlabel("Time (h)")  # Labels the horizontal axis.
+
+matplotlib.pyplot.ylabel("Number of crystals")  # Labels the vertical axis.
+
+matplotlib.pyplot.title("Crystal Number Conservation")  # Adds a descriptive title.
+
+matplotlib.pyplot.legend()  # Displays the legend.
+
+matplotlib.pyplot.grid(True)  # Adds gridlines.
+
 matplotlib.pyplot.show()  # Displays all generated figures.

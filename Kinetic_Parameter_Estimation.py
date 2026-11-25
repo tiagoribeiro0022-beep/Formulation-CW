@@ -603,4 +603,46 @@ matplotlib.pyplot.legend()  # Displays a legend identifying each simulation time
 
 matplotlib.pyplot.grid(True)  # Adds gridlines to improve readability.
 
+# CALCULATE POPULATION MOMENTS
+
+zeroth_moment = total_crystal_number  # Reuses the total crystal number calculated previously.
+
+first_moment = numpy.sum(crystal_length[:, numpy.newaxis] * number_density_results, axis=0) * bin_length  # Calculates the first moment at every simulation time.
+
+second_moment = numpy.sum(crystal_length[:, numpy.newaxis] ** 2 * number_density_results, axis=0) * bin_length  # Calculates the second moment at every simulation time.
+
+third_moment = numpy.sum(crystal_length[:, numpy.newaxis] ** 3 * number_density_results, axis=0) * bin_length  # Calculates the third moment at every simulation time.
+
+# CALCULATE CRYSTAL SIZE STATISTICS
+
+mean_crystal_length = first_moment / zeroth_moment  # Calculates the number-weighted mean crystal length in micrometres.
+
+crystal_length_variance = second_moment / zeroth_moment - mean_crystal_length ** 2  # Calculates the variance of the crystal size distribution.
+
+crystal_length_standard_deviation = numpy.sqrt(crystal_length_variance)  # Calculates the standard deviation in micrometres.
+
+coefficient_of_variation = crystal_length_standard_deviation / mean_crystal_length  # Calculates the dimensionless relative width of the distribution.
+
+
+# DISPLAY RESULTS
+
+print("Initial mean crystal length =", mean_crystal_length[0], "µm")  # Displays the initial mean crystal length.
+
+print("Final mean crystal length =", mean_crystal_length[-1], "µm")  # Displays the final mean crystal length.
+
+print("Initial standard deviation =", crystal_length_standard_deviation[0], "µm")  # Displays the initial distribution width.
+
+print("Final standard deviation =", crystal_length_standard_deviation[-1], "µm")  # Displays the final distribution width.
+
+print("Initial coefficient of variation =", coefficient_of_variation[0])  # Displays the initial relative distribution width.
+
+print("Final coefficient of variation =", coefficient_of_variation[-1])  # Displays the final relative distribution width.
+
+
+# QUANTIFY NUMERICAL DIFFUSION
+
+percentage_standard_deviation_increase = 100 * (crystal_length_standard_deviation[-1] - crystal_length_standard_deviation[0]) / crystal_length_standard_deviation[0]  # Calculates the percentage increase in standard deviation.
+
+print("Percentage increase in standard deviation =", percentage_standard_deviation_increase, "%")  # Displays the artificial broadening of the distribution.
+
 matplotlib.pyplot.show()  # Displays all generated figures.

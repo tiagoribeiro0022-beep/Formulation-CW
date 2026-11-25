@@ -646,3 +646,15 @@ percentage_standard_deviation_increase = 100 * (crystal_length_standard_deviatio
 print("Percentage increase in standard deviation =", percentage_standard_deviation_increase, "%")  # Displays the artificial broadening of the distribution.
 
 matplotlib.pyplot.show()  # Displays all generated figures.
+
+# CHECK UPPER CRYSTAL SIZE BOUNDARY
+
+final_bin_number_density = number_density_results[-1, -1]
+
+maximum_final_bin_density = numpy.max(
+    number_density_results[-1, :]
+)
+
+print("Final bin number density =", final_bin_number_density)
+
+print("Maximum final bin number density =", maximum_final_bin_density)

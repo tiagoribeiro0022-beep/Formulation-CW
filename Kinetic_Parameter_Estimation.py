@@ -623,7 +623,6 @@ crystal_length_standard_deviation = numpy.sqrt(crystal_length_variance)  # Calcu
 
 coefficient_of_variation = crystal_length_standard_deviation / mean_crystal_length  # Calculates the dimensionless relative width of the distribution.
 
-
 # DISPLAY RESULTS
 
 print("Initial mean crystal length =", mean_crystal_length[0], "µm")  # Displays the initial mean crystal length.
@@ -645,16 +644,116 @@ percentage_standard_deviation_increase = 100 * (crystal_length_standard_deviatio
 
 print("Percentage increase in standard deviation =", percentage_standard_deviation_increase, "%")  # Displays the artificial broadening of the distribution.
 
-matplotlib.pyplot.show()  # Displays all generated figures.
+# METHOD OF MOMENTS MODEL
 
-# CHECK UPPER CRYSTAL SIZE BOUNDARY
+def method_of_moments(time, state_variables):  # Defines the five coupled differential equations.
 
-final_bin_number_density = number_density_results[-1, -1]
+    zeroth_moment_value = state_variables[0]  # Extracts the instantaneous total crystal number.
 
-maximum_final_bin_density = numpy.max(
-    number_density_results[-1, :]
-)
+    first_moment_value = state_variables[1]  # Extracts the instantaneous first population moment.
 
-print("Final bin number density =", final_bin_number_density)
+    second_moment_value = state_variables[2]  # Extracts the instantaneous second population moment.
 
-print("Maximum final bin number density =", maximum_final_bin_density)
+    third_moment_value = state_variables[3]  # Extracts the instantaneous third population moment.
+
+    concentration = state_variables[4]  # Extracts the instantaneous dissolved concentration in g/kg.
+
+    supersaturation = concentration / equilibrium_concentration  # Calculates the instantaneous supersaturation ratio.
+
+    if supersaturation > 1:  # Checks whether the solution is supersaturated.
+
+        growth_rate = growth_rate_model(supersaturation, growth_rate_constant, growth_rate_exponent)  # Calculates the instantaneous crystal growth rate in µm/s.
+
+        nucleation_rate = nucleation_rate_model(supersaturation, nucleation_rate_constant, nucleation_barrier_parameter)  # Calculates the instantaneous primary nucleation rate.
+
+    else:  # Defines the behaviour at or below equilibrium saturation.
+
+        growth_rate = 0  # Prevents further crystal growth.
+
+        nucleation_rate = 0  # Prevents further primary nucleation.
+
+    # CALCULATE MOMENT DERIVATIVES
+
+    zeroth_moment_derivative = nucleation_rate * solvent_mass  # Calculates the rate of change of total crystal number.
+
+    first_moment_derivative = growth_rate * zeroth_moment_value  # Calculates the rate of change of the first moment.
+
+    second_moment_derivative = 2 * growth_rate * first_moment_value  # Calculates the rate of change of the second moment.
+
+    third_moment_derivative = 3 * growth_rate * second_moment_value  # Calculates the rate of change of the third moment.
+
+    # LIQUID MASS BALANCE
+
+    crystal_mass_derivative = crystal_density * volume_shape_factor * third_moment_derivative  # Calculates the rate of increase in crystalline mass in g/s.
+
+    concentration_derivative = -crystal_mass_derivative / solvent_mass  # Calculates the rate of depletion of dissolved solute in g/(kg s).
+
+    return numpy.array([zeroth_moment_derivative, first_moment_derivative, second_moment_derivative, third_moment_derivative, concentration_derivative])  # Returns the five derivatives to the ODE solver.
+
+# DEFINE INITIAL CONDITIONS FOR METHOD OF MOMENTS
+
+initial_moment_state = numpy.array([zeroth_moment[0], first_moment[0], second_moment[0], third_moment[0], concentration_results[0]])  # Combines the four initial population moments and initial liquid concentration into one array.
+
+print("Initial moment conditions:", initial_moment_state)  # Displays the five initial conditions.
+
+# SOLVE METHOD OF MOMENTS
+
+moment_solution = solve_ivp(method_of_moments, (time[0], time[-1]), initial_moment_state, t_eval=time, method="BDF", rtol=1e-8, atol=1e-10)  # Integrates the five differential equations over the same simulation times as the discretised model.
+
+print("Method of moments solver successful:", moment_solution.success)  # Checks whether the numerical integration was successful.
+
+if not moment_solution.success:  # Checks whether the solver failed.
+
+    raise RuntimeError(moment_solution.message)  # Stops the program and displays the solver error if integration failed.
+
+# EXTRACT METHOD OF MOMENTS RESULTS
+
+moment_time = moment_solution.t  # Extracts the simulation time in seconds.
+
+moment_zeroth_moment = moment_solution.y[0, :]  # Extracts the zeroth moment at every simulation time.
+
+moment_first_moment = moment_solution.y[1, :]  # Extracts the first moment at every simulation time.
+
+moment_second_moment = moment_solution.y[2, :]  # Extracts the second moment at every simulation time.
+
+moment_third_moment = moment_solution.y[3, :]  # Extracts the third moment at every simulation time.
+
+moment_concentration = moment_solution.y[4, :]  # Extracts the dissolved concentration at every simulation time.
+
+# CALCULATE METHOD OF MOMENTS STATISTICS
+
+moment_mean_crystal_length = moment_first_moment / moment_zeroth_moment  # Calculates the number-weighted mean crystal length in µm.
+
+moment_crystal_length_variance = moment_second_moment / moment_zeroth_moment - moment_mean_crystal_length ** 2  # Calculates the variance of the crystal size distribution in µm².
+
+moment_crystal_length_standard_deviation = numpy.sqrt(moment_crystal_length_variance)  # Calculates the standard deviation of the crystal size distribution in µm.
+
+moment_coefficient_of_variation = moment_crystal_length_standard_deviation / moment_mean_crystal_length  # Calculates the relative width of the crystal size distribution.
+
+moment_crystal_mass = crystal_density * volume_shape_factor * moment_third_moment  # Calculates the total crystalline mass in grams.
+
+moment_total_solute_mass = moment_concentration * solvent_mass + moment_crystal_mass  # Calculates the combined mass of dissolved and crystalline solute.
+
+# DISPLAY METHOD OF MOMENTS RESULTS
+
+print("\nMETHOD OF MOMENTS RESULTS")  # Displays a heading separating the new results from the previous results.
+
+print("Final dissolved concentration =", moment_concentration[-1], "g/kg")  # Displays the final dissolved concentration.
+
+print("Final crystal mass =", moment_crystal_mass[-1], "g")  # Displays the final crystalline mass.
+
+print("Final crystal number =", moment_zeroth_moment[-1])  # Displays the final total number of crystals.
+
+print("Initial mean crystal length =", moment_mean_crystal_length[0], "µm")  # Displays the initial mean crystal length.
+
+print("Final mean crystal length =", moment_mean_crystal_length[-1], "µm")  # Displays the final mean crystal length.
+
+print("Initial standard deviation =", moment_crystal_length_standard_deviation[0], "µm")  # Displays the initial distribution width.
+
+print("Final standard deviation =", moment_crystal_length_standard_deviation[-1], "µm")  # Displays the final distribution width.
+
+print("Final coefficient of variation =", moment_coefficient_of_variation[-1])  # Displays the final relative distribution width.
+
+print("Final total solute mass =", moment_total_solute_mass[-1], "g")  # Displays the final combined solid and liquid solute mass.
+
+matplotlib.pyplot.show()  # Displays all generated figures after the calculations have finished.

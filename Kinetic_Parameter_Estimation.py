@@ -766,4 +766,86 @@ print("Final coefficient of variation =", moment_coefficient_of_variation[-1])  
 
 print("Final total solute mass =", moment_total_solute_mass[-1], "g")  # Displays the final combined solid and liquid solute mass.
 
-matplotlib.pyplot.show()  # Displays all generated figures after the calculations have finished.
+# COMPARE DISSOLVED CONCENTRATION
+
+matplotlib.pyplot.figure()  # Creates a new figure.
+
+matplotlib.pyplot.plot(time, concentration_results, label="Discretised PBE", color="blue")  # Plots the concentration predicted by the discretised model.
+
+matplotlib.pyplot.plot(moment_time, moment_concentration, label="Method of Moments", color="red", linestyle="--")  # Plots the concentration predicted by the method of moments.
+
+matplotlib.pyplot.xlabel("Time (s)")  # Labels the horizontal axis in seconds.
+
+matplotlib.pyplot.ylabel("Dissolved concentration (g/kg)")  # Labels the vertical axis.
+
+matplotlib.pyplot.title("Comparison of Dissolved Concentration")  # Adds a descriptive title.
+
+matplotlib.pyplot.xlim(0, 300)  # Focuses on the initial crystallisation period.
+
+matplotlib.pyplot.legend()  # Identifies the two models.
+
+matplotlib.pyplot.grid(True)  # Adds gridlines.
+
+# COMPARE MEAN CRYSTAL LENGTH
+
+matplotlib.pyplot.figure()  # Creates a new figure.
+
+matplotlib.pyplot.plot(time, mean_crystal_length, label="Discretised PBE", color="blue")  # Plots the mean crystal length predicted by the discretised model.
+
+matplotlib.pyplot.plot(moment_time, moment_mean_crystal_length, label="Method of Moments", color="red", linestyle="--")  # Plots the mean crystal length predicted by the method of moments.
+
+matplotlib.pyplot.xlabel("Time (s)")  # Labels the horizontal axis in seconds.
+
+matplotlib.pyplot.ylabel("Mean crystal length (µm)")  # Labels the vertical axis.
+
+matplotlib.pyplot.title("Comparison of Mean Crystal Length")  # Adds a descriptive title.
+
+matplotlib.pyplot.xlim(0, 300)  # Focuses on the initial crystal growth period.
+
+matplotlib.pyplot.legend()  # Identifies the two models.
+
+matplotlib.pyplot.grid(True)  # Adds gridlines.
+
+# COMPARE CRYSTAL LENGTH STANDARD DEVIATION
+
+matplotlib.pyplot.figure()  # Creates a new figure.
+
+matplotlib.pyplot.plot(time, crystal_length_standard_deviation, label="Discretised PBE", color="blue")  # Plots the standard deviation predicted by the discretised model.
+
+matplotlib.pyplot.plot(moment_time, moment_crystal_length_standard_deviation, label="Method of Moments", color="red", linestyle="--")  # Plots the standard deviation predicted by the method of moments.
+
+matplotlib.pyplot.xlabel("Time (s)")  # Labels the horizontal axis in seconds.
+
+matplotlib.pyplot.ylabel("Standard deviation (µm)")  # Labels the vertical axis.
+
+matplotlib.pyplot.title("Comparison of Crystal Size Distribution Width")  # Adds a descriptive title.
+
+matplotlib.pyplot.xlim(0, 300)  # Focuses on the period during which numerical diffusion occurs.
+
+matplotlib.pyplot.legend()  # Identifies the two models.
+
+matplotlib.pyplot.grid(True)  # Adds gridlines.
+
+# COMPARE CRYSTAL MASS
+
+discretised_crystal_mass = crystal_density * volume_shape_factor * third_moment  # Calculates the crystalline mass predicted by the discretised model.
+
+matplotlib.pyplot.figure()  # Creates a new figure.
+
+matplotlib.pyplot.plot(time, discretised_crystal_mass, label="Discretised PBE", color="blue")  # Plots the crystalline mass predicted by the discretised model.
+
+matplotlib.pyplot.plot(moment_time, moment_crystal_mass, label="Method of Moments", color="red", linestyle="--")  # Plots the crystalline mass predicted by the method of moments.
+
+matplotlib.pyplot.xlabel("Time (s)")  # Labels the horizontal axis in seconds.
+
+matplotlib.pyplot.ylabel("Crystal mass (g)")  # Labels the vertical axis in grams.
+
+matplotlib.pyplot.title("Comparison of Crystal Mass")  # Adds a descriptive title.
+
+matplotlib.pyplot.xlim(0, 300)  # Focuses on the initial crystallisation period.
+
+matplotlib.pyplot.legend()  # Identifies the two models.
+
+matplotlib.pyplot.grid(True)  # Adds gridlines.
+
+matplotlib.pyplot.show()  # Displays all generated figures.

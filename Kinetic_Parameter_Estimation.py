@@ -644,6 +644,16 @@ percentage_standard_deviation_increase = 100 * (crystal_length_standard_deviatio
 
 print("Percentage increase in standard deviation =", percentage_standard_deviation_increase, "%")  # Displays the artificial broadening of the distribution.
 
+# CHECK UPPER CRYSTAL SIZE BOUNDARY
+
+final_bin_number_density = number_density_results[-1, -1]  # Number density in the final size bin at the end of the simulation.
+
+maximum_final_bin_density = numpy.max(number_density_results[-1, :])  # Maximum number density in the final size bin throughout the simulation.
+
+print("Final bin number density =", final_bin_number_density, "crystals/µm")
+
+print("Maximum final bin number density =", maximum_final_bin_density, "crystals/µm")
+
 # METHOD OF MOMENTS MODEL
 
 def method_of_moments(time, state_variables):  # Defines the five coupled differential equations.

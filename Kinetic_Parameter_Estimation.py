@@ -848,4 +848,126 @@ matplotlib.pyplot.legend()  # Identifies the two models.
 
 matplotlib.pyplot.grid(True)  # Adds gridlines.
 
-matplotlib.pyplot.show()  # Displays all generated figures.
+# CALCULATE REFERENCE CRYSTALLISATION PRODUCTIVITY
+
+crystal_mass_produced = crystal_mass[-1] - initial_seed_mass  # Calculates the mass of new crystals produced during the batch.
+
+simulation_duration_hours = maximum_simulation_time / 3600  # Converts the simulation duration from seconds to hours.
+
+reference_productivity = crystal_mass_produced / simulation_duration_hours  # Calculates average crystal productivity in g/h.
+
+print("\nREFERENCE CRYSTALLISATION PRODUCTIVITY")
+
+print("New crystal mass produced =", crystal_mass_produced, "g")
+
+print("Simulation duration =", simulation_duration_hours, "h")
+
+print("Average productivity =", reference_productivity, "g/h")
+
+
+# OPERATING CONDITIONS INVESTIGATION
+
+def run_crystallisation(temperature, initial_concentration):
+
+    # Calculate equilibrium solubility at the selected temperature
+    equilibrium_solubility = (
+        solubility_pre_exponential_constant
+        * numpy.exp(solubility_temperature_coefficient * temperature)
+    )
+
+    # Define the population balance for these operating conditions
+    def operating_population_balance(time, state_variables):
+
+        number_density = state_variables[:-1]
+        concentration = state_variables[-1]
+
+        supersaturation = concentration / equilibrium_solubility
+
+        if supersaturation > 1:
+            growth_rate = growth_rate_model(
+                supersaturation, growth_rate_constant, growth_rate_exponent
+            )
+            nucleation_rate = nucleation_rate_model(
+                supersaturation, nucleation_rate_constant,
+                nucleation_barrier_parameter
+            )
+        else:
+            growth_rate = 0
+            nucleation_rate = 0
+
+        number_density_derivative = numpy.zeros(number_of_bins)
+
+        number_density_derivative[0] = (
+            nucleation_rate * solvent_mass
+            - growth_rate * number_density[0]
+        ) / bin_length
+
+        number_density_derivative[1:] = (
+            growth_rate
+            * (number_density[:-1] - number_density[1:])
+            / bin_length
+        )
+
+        crystal_mass_derivative = numpy.sum(
+            individual_crystal_mass
+            * number_density_derivative
+            * bin_length
+        )
+
+        concentration_derivative = (
+            -crystal_mass_derivative / solvent_mass
+        )
+
+        return numpy.append(
+            number_density_derivative, concentration_derivative
+        )
+
+    # Use the same initial seed distribution for every simulation
+    initial_state = numpy.append(
+        initial_number_density, initial_concentration
+    )
+
+    # Solve for 24 hours
+    solution = solve_ivp(
+        operating_population_balance,
+        (0, maximum_simulation_time),
+        initial_state,
+        method="BDF",
+        t_eval=[maximum_simulation_time],
+        rtol=1e-6,
+        atol=1e-8
+    )
+
+    if not solution.success:
+        raise RuntimeError(solution.message)
+
+    # Extract the final distribution
+    final_number_density = solution.y[:-1, -1]
+
+    # Calculate final crystal mass
+    final_crystal_mass = numpy.sum(
+        individual_crystal_mass
+        * final_number_density
+        * bin_length
+    )
+
+    # Calculate the new crystal mass produced
+    new_crystal_mass = final_crystal_mass - initial_seed_mass
+
+    # Calculate average productivity
+    productivity = new_crystal_mass / (
+        maximum_simulation_time / 3600
+    )
+
+    return final_crystal_mass, new_crystal_mass, productivity
+
+# TEST REUSABLE SIMULATION USING REFERENCE CONDITIONS
+
+test_mass, test_new_mass, test_productivity = run_crystallisation(15, 8)
+
+print("\nREUSABLE MODEL TEST")
+print("Final crystal mass =", test_mass, "g")
+print("New crystal mass =", test_new_mass, "g")
+print("Average productivity =", test_productivity, "g/h")
+
+matplot.pyplot.show()

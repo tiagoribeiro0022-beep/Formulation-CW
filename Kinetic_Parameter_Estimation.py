@@ -240,13 +240,13 @@ kinetic_comparison_figure, growth_rate_axis = matplotlib.pyplot.subplots()  # Cr
 
 nucleation_rate_axis = growth_rate_axis.twinx()  # Creates a secondary vertical axis sharing the same supersaturation axis.
 
-growth_rate_axis.plot(supersaturation_range, predicted_growth_rate, color="blue", label="Growth rate")  # Plots the fitted growth rate using the primary vertical axis.
+growth_rate_axis.plot(supersaturation_range, predicted_growth_rate, color="green", label="Growth rate")  # Plots the fitted growth rate using the primary vertical axis.
 
 nucleation_rate_axis.plot(supersaturation_range, predicted_nucleation_rate, color="red", label="Nucleation rate")  # Plots the fitted nucleation rate using the secondary vertical axis.
 
 growth_rate_axis.set_xlabel("Supersaturation [-]")  # Labels the shared horizontal axis.
 
-growth_rate_axis.set_ylabel("Growth rate [µm/s]", color="blue")  # Labels the primary vertical axis in blue.
+growth_rate_axis.set_ylabel("Growth rate [µm/s]", color="green")  # Labels the primary vertical axis in blue.
 
 nucleation_rate_axis.set_ylabel("Nucleation rate [1/(s kg)]", color="red")  # Labels the secondary vertical axis in red.
 
@@ -847,5 +847,275 @@ matplotlib.pyplot.xlim(0, 100)  # Focuses on the initial crystallisation period.
 matplotlib.pyplot.legend()  # Identifies the two models.
 
 matplotlib.pyplot.grid(True)  # Adds gridlines.
+
+# COMPARE GROWTH AND NUCLEATION KINETICS
+
+kinetic_comparison_figure, growth_rate_axis = matplotlib.pyplot.subplots(figsize=(6, 4))
+
+nucleation_rate_axis = growth_rate_axis.twinx()
+
+# Growth rate: fitted model
+growth_rate_axis.plot(
+    supersaturation_range,
+    predicted_growth_rate,
+    color="green",
+    linewidth=1.5
+)
+
+# Growth rate: experimental data
+growth_rate_axis.scatter(
+    supersaturation,
+    experimental_growth_rate,
+    color="green",
+    s=12
+)
+
+# Nucleation rate: fitted model
+positive_predictions = predicted_nucleation_rate > 0
+
+nucleation_rate_axis.plot(
+    supersaturation_range[positive_predictions],
+    predicted_nucleation_rate[positive_predictions],
+    color="red",
+    linewidth=1.5
+)
+
+# Nucleation rate: experimental data
+nucleation_rate_axis.scatter(
+    filtered_supersaturation,
+    filtered_nucleation_rate,
+    color="red",
+    s=12
+)
+
+# Axis labels
+growth_rate_axis.set_xlabel("Supersaturation, S [-]")
+
+growth_rate_axis.set_ylabel(
+    r"Growth [$\mu$m s$^{-1}$]",
+    color="green"
+)
+
+nucleation_rate_axis.set_ylabel(
+    r"Nucleation [s$^{-1}$ kg$^{-1}$]",
+    color="red"
+)
+
+# Axis colours
+growth_rate_axis.tick_params(axis="y", colors="green")
+nucleation_rate_axis.tick_params(axis="y", colors="red")
+
+# Logarithmic nucleation axis
+nucleation_rate_axis.set_yscale("log")
+
+# Axis limits
+growth_rate_axis.set_xlim(0.9, 3.1)
+growth_rate_axis.set_ylim(bottom=0)
+
+# Legend
+growth_rate_axis.plot([], [], color="black", label="Model")
+growth_rate_axis.scatter([], [], color="black", s=12, label="Experiment")
+
+growth_rate_axis.legend(loc="lower right")
+
+# Title and formatting
+growth_rate_axis.set_title("(a) Kinetic Modelling")
+
+kinetic_comparison_figure.tight_layout()
+
+growth_rate_axis.grid(
+    True,
+    axis="both",
+    linestyle="--",
+    linewidth=0.5,
+    alpha=0.5
+)
+
+# SECOND-ORDER POPULATION BALANCE
+
+def population_balance_second_order(time, state_variables):
+
+    number_density = state_variables[:-1]
+    concentration = state_variables[-1]
+
+    supersaturation = concentration / equilibrium_concentration
+
+    if supersaturation > 1:
+
+        growth_rate = growth_rate_model(
+            supersaturation,
+            growth_rate_constant,
+            growth_rate_exponent
+        )
+
+        nucleation_rate = nucleation_rate_model(
+            supersaturation,
+            nucleation_rate_constant,
+            nucleation_barrier_parameter
+        )
+
+    else:
+
+        growth_rate = 0
+        nucleation_rate = 0
+
+    number_density_derivative = numpy.zeros(number_of_bins)
+
+    # First bin: primary nucleation boundary condition
+    number_density_derivative[0] = (
+        nucleation_rate * solvent_mass
+        - growth_rate * number_density[0]
+    ) / bin_length
+
+    # Second bin: conservative transition to second order
+    number_density_derivative[1] = -growth_rate * (
+        1.5 * number_density[1]
+        - 1.5 * number_density[0]
+    ) / bin_length
+
+    # Remaining bins: second-order backward discretisation
+    number_density_derivative[2:] = -growth_rate * (
+        3 * number_density[2:]
+        - 4 * number_density[1:-1]
+        + number_density[:-2]
+    ) / (2 * bin_length)
+
+    # Liquid mass balance
+    crystal_mass_derivative = numpy.sum(
+        individual_crystal_mass
+        * number_density_derivative
+        * bin_length
+    )
+
+    concentration_derivative = (
+        -crystal_mass_derivative / solvent_mass
+    )
+
+    return numpy.append(
+        number_density_derivative,
+        concentration_derivative
+    )
+
+# SOLVE SECOND-ORDER POPULATION BALANCE
+
+second_order_solution = solve_ivp(
+    population_balance_second_order,
+    (0, maximum_simulation_time),
+    initial_state_variables,
+    t_eval=simulation_time,
+    method="BDF",
+    rtol=1e-6,
+    atol=1e-8
+)
+
+if not second_order_solution.success:
+    raise RuntimeError(second_order_solution.message)
+
+second_order_number_density = second_order_solution.y[:-1, :]
+
+second_order_concentration = second_order_solution.y[-1, :]
+
+# SECOND-ORDER POPULATION MOMENTS
+
+second_order_zeroth_moment = numpy.sum(
+    second_order_number_density,
+    axis=0
+) * bin_length
+
+second_order_first_moment = numpy.sum(
+    crystal_length[:, numpy.newaxis]
+    * second_order_number_density,
+    axis=0
+) * bin_length
+
+second_order_second_moment = numpy.sum(
+    crystal_length[:, numpy.newaxis]**2
+    * second_order_number_density,
+    axis=0
+) * bin_length
+
+# SECOND-ORDER SIZE STATISTICS
+
+second_order_mean = (
+    second_order_first_moment
+    / second_order_zeroth_moment
+)
+
+second_order_standard_deviation = numpy.sqrt(
+    second_order_second_moment / second_order_zeroth_moment
+    - second_order_mean**2
+)
+
+# COMPARE NUMERICAL DISCRETISATION METHODS
+
+matplotlib.pyplot.figure(figsize=(6, 4))
+
+matplotlib.pyplot.plot(
+    time,
+    crystal_length_standard_deviation,
+    color="blue",
+    label="First-order FDM",
+    linewidth=1.5
+)
+
+matplotlib.pyplot.plot(
+    second_order_solution.t,
+    second_order_standard_deviation,
+    color="green",
+    label="Second-order FDM",
+    linewidth=1.5
+)
+
+matplotlib.pyplot.plot(
+    moment_time,
+    moment_crystal_length_standard_deviation,
+    color="red",
+    linestyle="--",
+    label="MoM",
+    linewidth=1.5
+)
+
+matplotlib.pyplot.xlabel("Time (s)")
+matplotlib.pyplot.ylabel(r"Standard deviation ($\mu$m)")
+matplotlib.pyplot.title("(b) Numerical Method Verification")
+
+matplotlib.pyplot.xlim(0, 100)
+matplotlib.pyplot.legend()
+matplotlib.pyplot.grid(True, linestyle="--", alpha=0.5)
+matplotlib.pyplot.tight_layout()
+
+# SECOND-ORDER CRYSTAL SIZE DISTRIBUTION EVOLUTION
+
+selected_simulation_times = [0, 5, 10, 30, 60, 300, 86400]
+
+matplotlib.pyplot.figure(figsize=(10, 6))
+
+for selected_time in selected_simulation_times:
+
+    # Find the closest simulated time
+    time_index = numpy.argmin(
+        numpy.abs(second_order_solution.t - selected_time)
+    )
+
+    # Extract the second-order number density
+    selected_number_density = second_order_number_density[:, time_index]
+
+    actual_selected_time = second_order_solution.t[time_index]
+
+    # Plot the crystal size distribution
+    matplotlib.pyplot.plot(
+        crystal_length,
+        selected_number_density,
+        label=f"{actual_selected_time:.1f} s"
+    )
+
+matplotlib.pyplot.xlabel("Crystal length (µm)")
+matplotlib.pyplot.ylabel("Number density (crystals/µm)")
+matplotlib.pyplot.title("Crystal Size Distribution Evolution (Second Order)")
+
+matplotlib.pyplot.xlim(50, 220)
+matplotlib.pyplot.legend()
+matplotlib.pyplot.grid(True)
+matplotlib.pyplot.tight_layout()
 
 matplotlib.pyplot.show()  # Displays all generated figures.

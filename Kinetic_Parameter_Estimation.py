@@ -1118,4 +1118,139 @@ matplotlib.pyplot.legend()
 matplotlib.pyplot.grid(True)
 matplotlib.pyplot.tight_layout()
 
-matplotlib.pyplot.show()  # Displays all generated figures.
+# LIQUID PHASE COMPARISON: SECOND-ORDER PBE AND MOM
+
+matplotlib.pyplot.figure(figsize=(6, 4))
+
+# Second-order discretised PBE
+matplotlib.pyplot.plot(
+    second_order_solution.t,
+    second_order_concentration,
+    color="blue",
+    linewidth=1.5,
+    label="Second-order PBE"
+)
+
+# Method of moments
+matplotlib.pyplot.plot(
+    moment_time,
+    moment_concentration,
+    color="red",
+    linestyle="--",
+    linewidth=1.5,
+    label="MoM"
+)
+
+# Equilibrium solubility
+matplotlib.pyplot.axhline(
+    y=equilibrium_concentration,
+    color="black",
+    linestyle=":",
+    linewidth=1.5,
+    label="Equilibrium solubility"
+)
+
+# Formatting
+matplotlib.pyplot.xlabel("Time (s)")
+matplotlib.pyplot.ylabel(r"Concentration (g kg$^{-1}$)")
+matplotlib.pyplot.title("(d) Liquid Phase Evolution")
+
+matplotlib.pyplot.xlim(0, 100)
+matplotlib.pyplot.legend()
+matplotlib.pyplot.grid(True, linestyle="--", alpha=0.5)
+matplotlib.pyplot.tight_layout()
+
+# COMBINED SOLID AND LIQUID PHASE VERIFICATION
+
+comparison_figure, crystal_axis = matplotlib.pyplot.subplots(
+    figsize=(6, 4)
+)
+
+concentration_axis = crystal_axis.twinx()
+
+# SOLID PHASE: Second-order PBE
+crystal_axis.plot(
+    second_order_solution.t,
+    second_order_mean,
+    color="blue",
+    linewidth=1.5
+)
+
+# SOLID PHASE: Method of moments
+crystal_axis.plot(
+    moment_time,
+    moment_mean_crystal_length,
+    color="red",
+    linestyle="--",
+    linewidth=1.5
+)
+
+# LIQUID PHASE: Second-order PBE
+concentration_axis.plot(
+    second_order_solution.t,
+    second_order_concentration,
+    color="darkorange",
+    linewidth=1.5
+)
+
+# LIQUID PHASE: Method of moments
+concentration_axis.plot(
+    moment_time,
+    moment_concentration,
+    color="purple",
+    linestyle="--",
+    linewidth=1.5
+)
+
+# Equilibrium solubility
+concentration_axis.axhline(
+    equilibrium_concentration,
+    color="black",
+    linestyle=":",
+    linewidth=1,
+    alpha=0.6
+)
+
+# Axis labels
+crystal_axis.set_xlabel("Time (s)")
+
+crystal_axis.set_ylabel(
+    r"Mean crystal length ($\mu$m)",
+    color="blue"
+)
+
+concentration_axis.set_ylabel(
+    r"Concentration (g kg$^{-1}$)",
+    color="darkorange"
+)
+
+# Axis colours
+crystal_axis.tick_params(axis="y", colors="blue")
+concentration_axis.tick_params(axis="y", colors="darkorange")
+
+# Legend
+crystal_axis.plot(
+    [], [], color="black",
+    linestyle="-", label="Second-order PBE"
+)
+
+crystal_axis.plot(
+    [], [], color="black",
+    linestyle="--", label="MoM"
+)
+
+crystal_axis.plot(
+    [], [], color="black",
+    linestyle=":", label="Equilibrium solubility"
+)
+
+crystal_axis.legend(loc="center right", fontsize=8)
+
+# Formatting
+crystal_axis.set_xlim(0, 100)
+crystal_axis.set_title("(c) PBE–MoM Comparison")
+crystal_axis.grid(True, linestyle="--", alpha=0.5)
+
+comparison_figure.tight_layout()
+
+matplotlib.pyplot.show()

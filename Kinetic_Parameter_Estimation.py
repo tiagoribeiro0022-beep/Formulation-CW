@@ -1253,4 +1253,447 @@ crystal_axis.grid(True, linestyle="--", alpha=0.5)
 
 comparison_figure.tight_layout()
 
+
+# ============================================================
+# PART 4: PREDICTED OPERATING WINDOW
+# ============================================================
+
+from scipy.optimize import brentq
+
+# Temperature range for operating-window curves
+window_temperatures = numpy.arange(0, 50.1, 2.5)
+
+# Nucleation-derived fractions to investigate
+window_limits = [1.0, 5.0]
+
+# Maximum initial supersaturation considered
+window_max_supersaturation = 6.0
+
+# Initial population moments from the seed distribution
+window_initial_moments = numpy.array([
+    zeroth_moment[0],
+    first_moment[0],
+    second_moment[0],
+    third_moment[0]
+])
+
+window_initial_seed_number = window_initial_moments[0]
+
+# Store results
+window_results = {}
+
+
+# ============================================================
+# SIMULATE ONE OPERATING CONDITION USING METHOD OF MOMENTS
+# ============================================================
+
+def simulate_window_condition(temperature, initial_concentration):
+
+    # Calculate equilibrium solubility
+    local_solubility = (
+        solubility_pre_exponential_constant
+        * numpy.exp(
+            solubility_temperature_coefficient * temperature
+        )
+    )
+
+    # Define the coupled moment and liquid-phase equations
+    def window_moment_equations(t, state):
+
+        m0, m1, m2, m3, concentration, new_nuclei = state
+
+        supersaturation = concentration / local_solubility
+
+        if supersaturation > 1.0:
+
+            G = float(growth_rate_model(
+                supersaturation,
+                growth_rate_constant,
+                growth_rate_exponent
+            ))
+
+            J = float(nucleation_rate_model(
+                supersaturation,
+                nucleation_rate_constant,
+                nucleation_barrier_parameter
+            ))
+
+        else:
+            G = 0.0
+            J = 0.0
+
+        # Method of Moments equations
+        dm0_dt = J * solvent_mass
+        dm1_dt = G * m0
+        dm2_dt = 2.0 * G * m1
+        dm3_dt = 3.0 * G * m2
+
+        # Liquid-phase mass balance
+        dc_dt = (
+            -crystal_density
+            * volume_shape_factor
+            * dm3_dt
+            / solvent_mass
+        )
+
+        # Cumulative number of primary nuclei formed
+        dnew_dt = J * solvent_mass
+
+        return [
+            dm0_dt,
+            dm1_dt,
+            dm2_dt,
+            dm3_dt,
+            dc_dt,
+            dnew_dt
+        ]
+
+    # Initial conditions
+    initial_state = numpy.concatenate((
+        window_initial_moments,
+        [initial_concentration, 0.0]
+    ))
+
+    # Solve over 24 hours
+    solution = solve_ivp(
+        window_moment_equations,
+        (0, maximum_simulation_time),
+        initial_state,
+        method="BDF",
+        rtol=1e-7,
+        atol=1e-9
+    )
+
+    if not solution.success:
+        raise RuntimeError(
+            f"Simulation failed at "
+            f"T={temperature} °C, "
+            f"c0={initial_concentration} g/kg: "
+            f"{solution.message}"
+        )
+
+    # Final crystal population and concentration
+    final_m3 = solution.y[3, -1]
+    final_concentration = solution.y[4, -1]
+    new_crystals = max(float(solution.y[5, -1]), 0.0)
+
+    # Percentage of crystals originating from primary nucleation
+    nucleation_fraction = (
+        100.0 * new_crystals
+        / (window_initial_seed_number + new_crystals)
+    )
+
+    # Final crystalline mass
+    final_crystal_mass = (
+        crystal_density
+        * volume_shape_factor
+        * final_m3
+    )
+
+    # Additional crystal mass produced
+    additional_mass = (
+        final_crystal_mass - initial_seed_mass
+    )
+
+    return (
+        nucleation_fraction,
+        additional_mass,
+        final_concentration
+    )
+
+
+# ============================================================
+# FIND CONCENTRATION AT A SPECIFIED NUCLEATION LIMIT
+# ============================================================
+
+def find_window_limit(temperature, target_percentage):
+
+    # Calculate equilibrium solubility
+    local_solubility = (
+        solubility_pre_exponential_constant
+        * numpy.exp(
+            solubility_temperature_coefficient * temperature
+        )
+    )
+
+    # Search between saturation and maximum supersaturation
+    lower_concentration = local_solubility
+
+    upper_concentration = (
+        window_max_supersaturation * local_solubility
+    )
+
+    # Difference between predicted and target nucleation
+    def fraction_error(concentration):
+
+        fraction, _, _ = simulate_window_condition(
+            temperature,
+            concentration
+        )
+
+        return fraction - target_percentage
+
+    lower_error = fraction_error(lower_concentration)
+    upper_error = fraction_error(upper_concentration)
+
+    # Return NaN if the required fraction is not reached
+    if lower_error > 0 or upper_error < 0:
+        return numpy.nan
+
+    # Find the concentration giving the target percentage
+    concentration_limit = brentq(
+        fraction_error,
+        lower_concentration,
+        upper_concentration,
+        xtol=1e-5
+    )
+
+    return concentration_limit
+
+
+# ============================================================
+# CALCULATE EQUILIBRIUM SOLUBILITY
+# ============================================================
+
+window_solubility = (
+    solubility_pre_exponential_constant
+    * numpy.exp(
+        solubility_temperature_coefficient
+        * window_temperatures
+    )
+)
+
+
+# ============================================================
+# CALCULATE THE 1% AND 5% NUCLEATION LIMIT CURVES
+# ============================================================
+
+for target_percentage in window_limits:
+
+    concentrations = []
+
+    for temperature in window_temperatures:
+
+        concentration_limit = find_window_limit(
+            temperature,
+            target_percentage
+        )
+
+        concentrations.append(concentration_limit)
+
+        print(
+            f"T = {temperature:.1f} °C | "
+            f"Nucleation limit = {target_percentage:.0f}% | "
+            f"c0 = {concentration_limit:.3f} g/kg"
+        )
+
+    window_results[target_percentage] = numpy.array(
+        concentrations
+    )
+
+
+# ============================================================
+# FIGURE (e): PREDICTED OPERATING WINDOW
+# ============================================================
+
+fig_window, window_axis = matplotlib.pyplot.subplots(
+    figsize=(6, 4)
+)
+
+# Calculate upper plotting limit
+finite_values = [window_solubility]
+
+for target_percentage in window_limits:
+
+    values = window_results[target_percentage]
+    valid_values = values[numpy.isfinite(values)]
+
+    if len(valid_values) > 0:
+        finite_values.append(valid_values)
+
+plot_upper_limit = (
+    max(numpy.max(values) for values in finite_values)
+    * 1.15
+)
+
+
+# ============================================================
+# PLOT EQUILIBRIUM SOLUBILITY
+# ============================================================
+
+window_axis.plot(
+    window_temperatures,
+    window_solubility,
+    color="black",
+    linewidth=2,
+    label="Equilibrium solubility"
+)
+
+
+# ============================================================
+# PLOT NUCLEATION LIMIT CURVES
+# ============================================================
+
+# 1% nucleation-derived fraction
+window_axis.plot(
+    window_temperatures,
+    window_results[1.0],
+    color="royalblue",
+    linestyle="--",
+    linewidth=2,
+    label="1% nucleation limit"
+)
+
+# 5% nucleation-derived fraction
+window_axis.plot(
+    window_temperatures,
+    window_results[5.0],
+    color="darkorange",
+    linestyle=":",
+    linewidth=2,
+    label="5% nucleation limit"
+)
+
+
+# ============================================================
+# SHADE OPERATING REGIONS
+# ============================================================
+
+# Region below 1% nucleation-derived crystals
+valid_low_region = (
+    numpy.isfinite(window_results[1.0])
+    & (window_results[1.0] > window_solubility)
+)
+
+window_axis.fill_between(
+    window_temperatures,
+    window_solubility,
+    window_results[1.0],
+    where=valid_low_region,
+    interpolate=True,
+    color="royalblue",
+    alpha=0.16,
+    label="Low-nucleation region (<1%)"
+)
+
+
+# Region between 1% and 5% nucleation
+valid_transition_region = (
+    numpy.isfinite(window_results[1.0])
+    & numpy.isfinite(window_results[5.0])
+    & (window_results[5.0] >= window_results[1.0])
+)
+
+window_axis.fill_between(
+    window_temperatures,
+    window_results[1.0],
+    window_results[5.0],
+    where=valid_transition_region,
+    interpolate=True,
+    color="gold",
+    alpha=0.14,
+    label="1–5% nucleation region"
+)
+
+
+# Region above the 5% nucleation limit
+valid_high_region = numpy.isfinite(
+    window_results[5.0]
+)
+
+window_axis.fill_between(
+    window_temperatures,
+    window_results[5.0],
+    plot_upper_limit,
+    where=valid_high_region,
+    interpolate=True,
+    color="darkorange",
+    alpha=0.10,
+    label="Higher nucleation region (>5%)"
+)
+
+
+# ============================================================
+# GRAPH FORMATTING
+# ============================================================
+
+window_axis.set_xlabel("Temperature (°C)")
+
+window_axis.set_ylabel(
+    "Initial concentration (g/kg)"
+)
+
+window_axis.set_title(
+    "(e) Predicted Operating Window"
+)
+
+window_axis.set_xlim(0, 50)
+
+window_axis.set_xticks(
+    numpy.arange(0, 51, 10)
+)
+
+window_axis.set_ylim(
+    0,
+    plot_upper_limit
+)
+
+window_axis.grid(
+    True,
+    linestyle="--",
+    alpha=0.25
+)
+
+window_axis.legend(
+    loc="upper left",
+    fontsize=7
+)
+
+fig_window.tight_layout()
+
+
+# ============================================================
+# REPORT NUCLEATION LIMITS AT 20°C
+# ============================================================
+
+print("\n========================================")
+print("NUCLEATION LIMITS AT 20°C")
+print("========================================")
+
+for target_percentage in window_limits:
+
+    concentration_limit = find_window_limit(
+        20.0,
+        target_percentage
+    )
+
+    print(
+        f"{target_percentage:.0f}% nucleation limit: "
+        f"{concentration_limit:.3f} g/kg"
+    )
+
+
+# ============================================================
+# CHECK FOR MISSING THRESHOLD VALUES
+# ============================================================
+
+for target_percentage in window_limits:
+
+    missing = numpy.sum(
+        numpy.isnan(window_results[target_percentage])
+    )
+
+    if missing > 0:
+        print(
+            f"WARNING: {missing} temperature points "
+            f"did not reach the {target_percentage:.0f}% "
+            f"nucleation threshold."
+        )
+
+
+# ============================================================
+# END OF PART 4
+# ============================================================
+
+
 matplotlib.pyplot.show()

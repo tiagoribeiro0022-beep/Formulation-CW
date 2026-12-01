@@ -1111,7 +1111,7 @@ for selected_time in selected_simulation_times:
 
 matplotlib.pyplot.xlabel("Crystal length (µm)")
 matplotlib.pyplot.ylabel("Number density (crystals/µm)")
-matplotlib.pyplot.title("Crystal Size Distribution Evolution (Second Order)")
+matplotlib.pyplot.title("(b) Crystal Size Distribution Evolution (Second Order)")
 
 matplotlib.pyplot.xlim(50, 220)
 matplotlib.pyplot.legend()
@@ -1624,7 +1624,7 @@ window_axis.set_ylabel(
 )
 
 window_axis.set_title(
-    "(e) Predicted Operating Window"
+    "(d) Predicted Operating Window for Seeded Crystallisation"
 )
 
 window_axis.set_xlim(0, 50)
